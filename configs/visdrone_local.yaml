@@ -1,0 +1,19 @@
+# VisDrone2019-DET class names in Ultralytics VisDrone.yaml order.
+
+# Paths to locally downloaded data
+path: /media/steven/LocalRepo1/VisDrone/DET   # dataset root
+train: VisDrone2019-DET-train/images          # 6,471 images
+val: VisDrone2019-DET-val/images              # 548 images
+
+# Ultralytics class encoding
+names:
+  0: pedestrian
+  1: people
+  2: bicycle
+  3: car
+  4: van
+  5: truck
+  6: tricycle
+  7: awning-tricycle
+  8: bus
+  9: motor

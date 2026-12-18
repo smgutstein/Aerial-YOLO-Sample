@@ -1,0 +1,28 @@
+# Datasets and media (VisDrone must not be redistributed; let VisDrone.yaml download it)
+datasets/
+data/videos/
+data/frames/
+data/frames_dedup/
+data/custom/
+data/prelabels/
+*.mp4
+*.mov
+*.avi
+*.zip
+
+# Training outputs and weights
+runs/
+*.pt
+*.onnx
+*.engine
+*.cache
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Keep small result tables, plots and sample images
+!results/

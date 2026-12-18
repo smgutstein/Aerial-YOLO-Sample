@@ -1,0 +1,28 @@
+[project]
+name = "aerial-yolo"
+version = "0.1.0"
+description = "Aerial object detection with Ultralytics YOLO: VisDrone benchmark, domain shift, ONNX/TensorRT deployment"
+readme = "README.md"
+license = "AGPL-3.0-only"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "ultralytics>=8.4",
+    "onnx>=1.16",
+    "onnxruntime-gpu>=1.18", # CUDA 12 build on PyPI; swap for "onnxruntime" on a CPU-only machine
+    "onnxslim",
+    "opencv-python>=4.9",
+    "numpy",
+    "pandas",
+    "pyyaml",
+    "tabulate",
+    "jupyter>=1.1.1",
+    "matplotlib>=3.10.9",
+]
+
+[project.optional-dependencies]
+# TensorRT export: `uv sync --extra trt` (needs an NVIDIA driver that supports CUDA 12)
+trt = ["tensorrt"]
+
+[tool.uv]
+package = false # scripts only, nothing to install as a package
+python-preference = "only-managed"
