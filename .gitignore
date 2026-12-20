@@ -1,10 +1,7 @@
 # Datasets and media (VisDrone must not be redistributed; let VisDrone.yaml download it)
 datasets/
-data/videos/
-data/frames/
-data/frames_dedup/
-data/custom/
-data/prelabels/
+data/*
+!data/.gitkeep
 *.mp4
 *.mov
 *.avi

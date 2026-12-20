@@ -5,9 +5,13 @@ VisDrone-MOT annotation line (one object in one frame):
   score    1 = evaluated, 0 = ignored
   category 0 = ignored region, 1-10 = the ten object classes (YOLO ID = category - 1), 11 = others
 """
+import hashlib
+import json
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import yaml
 
 REPO = Path(__file__).resolve().parent
@@ -58,8 +62,19 @@ def list_sequences(cfg, split=None):
 
 
 def run_name(cfg):
-    """yolov8n_1024_val: the training run folder of the weights, plus the split."""
-    return cfg.get("run_name") or f"{Path(cfg['weights']).parent.parent.name}_{cfg['split']}"
+    """Output-folder name, built as sot_track.py builds it: <detector run>_<tracker>_<split>,
+    e.g. yolov8n_1024_bytetrack_val. ONNX weights add _onnx, so they don't overwrite the best.pt results."""
+    if cfg.get("run_name"):
+        return cfg["run_name"]
+    w = Path(cfg["weights"])
+    # runs/visdrone/yolov8n_1024/weights/best.pt -> yolov8n_1024 (the train.py run); a plain yolov8n.pt -> yolov8n
+    detector = w.parent.parent.name if w.parent.name == "weights" else w.stem
+    if f"_{cfg['imgsz']}_" not in f"{detector}_":    # yolov8n_640 and yolov8n_640_mot both say 640 already
+        detector += f"_img{cfg['imgsz']}"      # tracking at an image size the run name doesn't already say
+    if w.suffix == ".onnx":
+        detector += "_onnx"
+    tracker = Path(cfg.get("tracker", "bytetrack.yaml")).stem      # bytetrack.yaml -> bytetrack
+    return f"{detector}_{tracker}_{cfg['split']}"
 
 
 def read_annotations(txt):
@@ -105,3 +120,78 @@ def ignored_regions(ann):
     """{frame: (k, 4) array of ignored-region boxes} from an annotation array."""
     reg = ann[ann[:, CAT] == 0]
     return {int(f): reg[reg[:, FRAME] == f, X:H + 1] for f in np.unique(reg[:, FRAME])}
+
+
+def iou_matrix(a, b):
+    """IoU of every box in a with every box in b; boxes are rows of (x, y, w, h). Returns (len(a), len(b))."""
+    if len(a) == 0 or len(b) == 0:
+        return np.zeros((len(a), len(b)))
+    iw = np.clip(np.minimum(a[:, 0:1] + a[:, 2:3], b[:, 0] + b[:, 2]) - np.maximum(a[:, 0:1], b[:, 0]), 0, None)
+    ih = np.clip(np.minimum(a[:, 1:2] + a[:, 3:4], b[:, 1] + b[:, 3]) - np.maximum(a[:, 1:2], b[:, 1]), 0, None)
+    inter = iw * ih
+    return inter / np.clip(a[:, 2:3] * a[:, 3:4] + b[:, 2] * b[:, 3] - inter, 1e-9, None)
+
+
+def rows_by_frame(rows, n_frames):
+    """Split annotation rows into a list with one (k, 10) array per frame 1..n_frames (empty where none)."""
+    rows = rows[np.argsort(rows[:, FRAME], kind="stable")]
+    cuts = np.searchsorted(rows[:, FRAME], np.arange(1, n_frames + 2))
+    return [rows[cuts[i]:cuts[i + 1]] for i in range(n_frames)]
+
+
+# ------------------------------------------------------------------ which model produced a result
+
+def weights_fingerprint(weights):
+    """Identify the exact model in a weights file, so a result can be checked against the file now at that path.
+    weights_id: first 10 hex digits of the file's SHA-1 (any retraining changes it);
+    weights_epochs, weights_trained: from the train.py run folder it sits in (args.yaml, run_summary.json),
+    when there is one; otherwise None and the file's modification time."""
+    w = Path(weights)
+    fp = {"weights_id": hashlib.sha1(w.read_bytes()).hexdigest()[:10], "weights_epochs": None,
+          "weights_trained": datetime.fromtimestamp(w.stat().st_mtime).isoformat(timespec="seconds")}
+    run_dir = w.parent.parent if w.parent.name == "weights" else None     # .../<run>/weights/best.pt -> <run>
+    if run_dir and (run_dir / "args.yaml").exists():
+        fp["weights_epochs"] = yaml.safe_load((run_dir / "args.yaml").read_text()).get("epochs")
+    if run_dir and (run_dir / "run_summary.json").exists():
+        fp["weights_trained"] = json.loads((run_dir / "run_summary.json").read_text()).get("recorded_at",
+                                                                                          fp["weights_trained"])
+    return fp
+
+
+# ------------------------------------------------------------------ the experiments table (results/mot/experiments.*)
+
+EXPERIMENT_COLS = ["run", "split", "epochs", "weights_id", "mAP50", "mAP50_95", "HOTA", "DetA", "AssA",
+                   "MOTA", "IDF1", "IDSW", "fps"]                       # columns of experiments.md, in order
+
+
+def update_experiments(out_dir, add=None, remove_runs=()):
+    """Rewrite <out_dir>/experiments.csv and experiments.md: drop the rows of remove_runs, replace the row of
+    the same run as `add` (a summary dict from mot_track.py), and add `add`. Rows are sorted by split, then run."""
+    table = Path(out_dir) / "experiments.csv"
+    rows = pd.read_csv(table) if table.exists() else pd.DataFrame(columns=["run"])
+    drop = set(remove_runs) | ({add["run"]} if add else set())
+    rows = rows[~rows["run"].isin(drop)]
+    if add:
+        rows = pd.concat([rows, pd.DataFrame([add])], ignore_index=True)
+    if rows.empty:                                       # nothing left: no table
+        table.unlink(missing_ok=True)
+        table.with_suffix(".md").unlink(missing_ok=True)
+        return table
+    rows = rows.sort_values(["split", "run"])
+    rows.to_csv(table, index=False)
+
+    def cell(col, v):                                    # one formatted table cell; '–' where a value is missing
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return "–"
+        if col in ("epochs", "IDSW"):
+            return str(int(v))
+        if col == "fps":
+            return f"{v:.1f}"
+        return f"{v:.3f}" if isinstance(v, float) else str(v)
+
+    cols = [c for c in EXPERIMENT_COLS if c in rows.columns]
+    shown = pd.DataFrame({c: [cell(c, v) for v in rows[c]] for c in cols})
+    table.with_suffix(".md").write_text(shown.to_markdown(index=False, disable_numparse=True,
+                                                          colalign=["left"] * 2 + ["right"] * (len(cols) - 2))
+                                        + "\n")
+    return table
