@@ -4,9 +4,11 @@
 Two measurements per run, at batch size 1 and at the image size the run was trained at:
 
 1. Model-only latency: the same preprocessed val image through the network, nothing else.
-     pytorch_gpu  best.pt on the GPU (FP32), timed with CUDA synchronization
-     onnx_gpu     best.onnx with ONNX Runtime's CUDA provider
-     onnx_cpu     best.onnx with ONNX Runtime on the CPU, threads capped (rough edge-device stand-in)
+   One measurement per entry in the config's model_only section, saved under the entry's name, e.g.
+     pytorch_gpu  (runtime: pytorch)  best.pt on the GPU (FP32), timed with CUDA synchronization
+     onnx_gpu     (runtime: onnx, provider: CUDAExecutionProvider)  best.onnx with ONNX Runtime on the GPU
+     onnx_cpu_4t  (runtime: onnx, provider: CPUExecutionProvider, threads: 4)  best.onnx on the CPU,
+                  threads capped (rough edge-device stand-in)
 2. End-to-end latency: Ultralytics predict on real val images, one at a time, split into
    preprocess / inference / postprocess (postprocess includes NMS), plus wall-clock FPS.
 
@@ -137,6 +139,22 @@ def time_end_to_end(model_path: Path, images: list[Path], imgsz: int, device) ->
     return out
 
 
+def check_model_only(mo: dict):
+    """Stop with a clear message if the config's model_only section isn't one entry per measurement,
+    each with runtime: pytorch, or runtime: onnx and a provider. Nothing is skipped silently."""
+    if not isinstance(mo, dict) or not all(isinstance(m, dict) for m in mo.values()):
+        raise SystemExit("model_only must list one entry per measurement, e.g.\n"
+                         "  model_only:\n    onnx_gpu:\n      runtime: onnx\n      provider: CUDAExecutionProvider")
+    for name, m in mo.items():
+        if m.get("runtime") not in ("pytorch", "onnx"):
+            raise SystemExit(f"model_only.{name}: runtime must be pytorch or onnx, not {m.get('runtime')!r}")
+        if m["runtime"] == "onnx" and m.get("provider") not in ("CUDAExecutionProvider", "CPUExecutionProvider"):
+            raise SystemExit(f"model_only.{name}: provider must be CUDAExecutionProvider or "
+                             f"CPUExecutionProvider, not {m.get('provider')!r}")
+    if not mo:
+        print("Note: no model_only entries in the config; only end-to-end latency will be measured")
+
+
 def hardware() -> str:
     """GPU and CPU names, for the table caption (benchmark numbers only mean something with these)."""
     gpu = "no GPU"
@@ -167,6 +185,7 @@ def main():
     runs_dir = repo_path(cfg["runs_dir"])
     device = cfg.get("device", 0)
     mo, e2e = cfg.get("model_only") or {}, cfg.get("end_to_end") or {}
+    check_model_only(mo)                                 # stop now on a config mistake, not after hours of timing
 
     images = val_images(data_yaml)
     e2e_images = images[: e2e.get("n_images", 100)]
@@ -188,28 +207,22 @@ def main():
                   "settings": {"model_only": mo, "end_to_end": e2e},
                   "model_only": {}, "end_to_end": {}}
 
-        # 1. Model-only
-        for backend in mo.get("backends", []):
-            if backend.startswith("onnx") and not onnx_path.exists():
-                print(f"  {backend}: skipped, {onnx_path.name} not found")
+        # 1. Model-only: one measurement per config entry, saved under the entry's name
+        for name, m in mo.items():
+            if m["runtime"] == "onnx" and not onnx_path.exists():
+                print(f"  {name}: skipped, {onnx_path.name} not found")
                 continue
             try:
-                if backend == "pytorch_gpu":
-                    s = time_pytorch_gpu(pt, x, device, mo.get("warmup", 20), mo.get("iters", 200))
-                elif backend == "onnx_gpu":
-                    s = time_onnx(onnx_path, x, "CUDAExecutionProvider", mo.get("warmup", 20),
-                                  mo.get("iters", 200), device=device)
-                elif backend == "onnx_cpu":
-                    s = time_onnx(onnx_path, x, "CPUExecutionProvider", 3, mo.get("cpu_iters", 30),
-                                  threads=mo.get("cpu_threads", 4))
-                    backend = f"onnx_cpu_{mo.get('cpu_threads', 4)}t"
-                else:
-                    raise ValueError(f"unknown backend {backend!r}")
-            except Exception as e:                       # report and carry on with the other backends
-                print(f"  {backend}: FAILED ({e})")
+                if m["runtime"] == "pytorch":
+                    s = time_pytorch_gpu(pt, x, device, m.get("warmup", 20), m.get("iters", 200))
+                else:                                    # onnx (check_model_only allows nothing else)
+                    s = time_onnx(onnx_path, x, m["provider"], m.get("warmup", 20), m.get("iters", 200),
+                                  threads=m.get("threads", 0), device=device)
+            except Exception as e:                       # report and carry on with the other entries
+                print(f"  {name}: FAILED ({e})")
                 continue
-            print(f"  model-only  {backend:14s} {s['mean_ms']:8.2f} ms  {s['fps']:8.1f} FPS")
-            record["model_only"][backend] = s
+            print(f"  model-only  {name:14s} {s['mean_ms']:8.2f} ms  {s['fps']:8.1f} FPS")
+            record["model_only"][name] = s
 
         # 2. End-to-end
         for backend in e2e.get("backends", []):

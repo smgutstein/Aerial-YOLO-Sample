@@ -2,6 +2,9 @@
 datasets/
 data/*
 !data/.gitkeep
+# Dataset yamls written by det_to_yolo.py and mot_to_yolo.py (they hold this machine's absolute data path)
+configs/visdrone_local.yaml
+configs/visdrone_mot_local.yaml
 *.mp4
 *.mov
 *.avi
