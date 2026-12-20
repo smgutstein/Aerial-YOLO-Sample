@@ -1,11 +1,7 @@
-# VisDrone2019-DET class names in Ultralytics VisDrone.yaml order.
-
-# Paths to locally downloaded data
-path: ./data/DET   # dataset root
-train: VisDrone2019-DET-train/images          # 6,471 images
-val: VisDrone2019-DET-val/images              # 548 images
-
-# Ultralytics class encoding
+# Written by det_to_yolo.py from configs/det_to_yolo.cfg
+path: /home/steven/Projects/AerialTracker/aerial-yolo/data/DET_yolo
+train: train/images
+val: val/images
 names:
   0: pedestrian
   1: people

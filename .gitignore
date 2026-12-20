@@ -17,6 +17,9 @@ runs/
 *.engine
 *.cache
 
+# Logs from run_all.sh
+logs/
+
 # Python
 __pycache__/
 *.pyc
