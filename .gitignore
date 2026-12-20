@@ -29,3 +29,6 @@ venv/
 
 # Keep small result tables, plots and sample images
 !results/
+# ...but not per-frame tracker output (made again by sot_track.py / mot_track.py) or archived MOT results
+results/**/predictions/
+results/mot_archive/
