@@ -1,7 +1,7 @@
 # VisDrone2019-DET class names in Ultralytics VisDrone.yaml order.
 
 # Paths to locally downloaded data
-path: /media/steven/LocalRepo1/VisDrone/DET   # dataset root
+path: ./data/DET   # dataset root
 train: VisDrone2019-DET-train/images          # 6,471 images
 val: VisDrone2019-DET-val/images              # 548 images
 
