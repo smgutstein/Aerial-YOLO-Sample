@@ -1,0 +1,55 @@
+{
+  "run": "yolo26s_1024",
+  "recorded_at": "2026-12-20T05:45:56",
+  "identity": {
+    "model": "yolo26s",
+    "imgsz": 1024,
+    "epochs": 100,
+    "seed": 0,
+    "batch_setting": 0.8,
+    "patience": 0,
+    "optimizer_setting": "auto",
+    "batch_used": 6,
+    "optimizer_used": "MuSGD",
+    "lr_used": 0.03
+  },
+  "size": {
+    "params_M": 9.469,
+    "GFLOPs_640": 20.8,
+    "GFLOPs_imgsz": 54.2
+  },
+  "accuracy": {
+    "P": 0.6116,
+    "R": 0.4882,
+    "mAP50": 0.5089,
+    "mAP50_95": 0.3076,
+    "eval_settings": {
+      "batch": 16,
+      "max_det": 1000,
+      "device": 0
+    }
+  },
+  "training": {
+    "epochs_planned": 100,
+    "epochs_run": 100,
+    "early_stopped": false,
+    "best_epoch": 45,
+    "best_epoch_val_mAP50_95": 0.3057,
+    "last_epoch_val_mAP50_95": 0.2907,
+    "train_time_min": 104.2
+  },
+  "export": {
+    "pt_mAP50_95": 0.3079,
+    "onnx_mAP50_95": 0.308,
+    "diff_mAP50_95": 0.0001,
+    "onnx_MB": 38.4
+  },
+  "environment": {
+    "python": "3.12.13",
+    "ultralytics": "8.4.244",
+    "torch": "2.15.0+cu132",
+    "cuda": "13.2",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "onnxruntime": "1.32.0"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "run": "yolov8n_640",
+  "recorded_at": "2026-12-20T00:09:27",
+  "identity": {
+    "model": "yolov8n",
+    "imgsz": 640,
+    "epochs": 100,
+    "seed": 0,
+    "batch_setting": 0.8,
+    "patience": 0,
+    "optimizer_setting": "auto",
+    "batch_used": 21,
+    "optimizer_used": "MuSGD",
+    "lr_used": 0.03
+  },
+  "size": {
+    "params_M": 3.135,
+    "GFLOPs_640": 8.6,
+    "GFLOPs_imgsz": 8.6
+  },
+  "accuracy": {
+    "P": 0.4489,
+    "R": 0.3481,
+    "mAP50": 0.336,
+    "mAP50_95": 0.1887,
+    "eval_settings": {
+      "batch": 16,
+      "max_det": 1000,
+      "device": 0
+    }
+  },
+  "training": {
+    "epochs_planned": 100,
+    "epochs_run": 100,
+    "early_stopped": false,
+    "best_epoch": 80,
+    "best_epoch_val_mAP50_95": 0.1876,
+    "last_epoch_val_mAP50_95": 0.1864,
+    "train_time_min": 21.5
+  },
+  "export": {
+    "pt_mAP50_95": 0.1885,
+    "onnx_mAP50_95": 0.1885,
+    "diff_mAP50_95": 0.0,
+    "onnx_MB": 12.8
+  },
+  "environment": {
+    "python": "3.12.13",
+    "ultralytics": "8.4.244",
+    "torch": "2.15.0+cu132",
+    "cuda": "13.2",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "onnxruntime": "1.32.0"
+  }
+}

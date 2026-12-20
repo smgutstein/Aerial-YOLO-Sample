@@ -1,0 +1,71 @@
+{
+  "run": "yolov8s_640",
+  "imgsz": 640,
+  "hardware": "GPU: NVIDIA GeForce RTX 4090; CPU: AMD Ryzen 9 7950X 16-Core Processor",
+  "measured_at": "2026-12-20T05:46:17",
+  "settings": {
+    "model_only": {
+      "pytorch_gpu": {
+        "runtime": "pytorch",
+        "warmup": 20,
+        "iters": 200
+      },
+      "onnx_gpu": {
+        "runtime": "onnx",
+        "provider": "CUDAExecutionProvider",
+        "warmup": 20,
+        "iters": 200
+      },
+      "onnx_cpu_4t": {
+        "runtime": "onnx",
+        "provider": "CPUExecutionProvider",
+        "threads": 4,
+        "warmup": 3,
+        "iters": 30
+      }
+    },
+    "end_to_end": {
+      "backends": [
+        "pytorch_gpu",
+        "onnx_gpu"
+      ],
+      "n_images": 100
+    }
+  },
+  "model_only": {
+    "pytorch_gpu": {
+      "mean_ms": 1.77,
+      "p50_ms": 1.77,
+      "p90_ms": 1.8,
+      "fps": 563.7
+    },
+    "onnx_gpu": {
+      "mean_ms": 1.99,
+      "p50_ms": 1.97,
+      "p90_ms": 2.03,
+      "fps": 502.2
+    },
+    "onnx_cpu_4t": {
+      "mean_ms": 50.28,
+      "p50_ms": 50.18,
+      "p90_ms": 50.47,
+      "fps": 19.9
+    }
+  },
+  "end_to_end": {
+    "pytorch_gpu": {
+      "preprocess_ms": 0.47,
+      "inference_ms": 1.91,
+      "postprocess_ms": 0.37,
+      "total_ms": 2.75,
+      "wall_fps": 222.6
+    },
+    "onnx_gpu": {
+      "preprocess_ms": 0.53,
+      "inference_ms": 1.81,
+      "postprocess_ms": 0.42,
+      "total_ms": 2.76,
+      "wall_fps": 219.4
+    }
+  }
+}
