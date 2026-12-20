@@ -10,14 +10,16 @@ Usage:
     python make_table.py                                 # uses configs/make_table.cfg
     python make_table.py --config configs/other.cfg
 
-Writes to the config's out_dir:
+Writes to the config's out_dir (results/det, next to results/sot and results/mot):
     experiments.csv          every recorded metric, one row per run (for analysis)
     experiments.md           the main comparison table, for the README
     per_class.csv            one row per run and class
     per_class_mAP50_95.md    per-class mAP50-95, one column per run, for the README
+    <run>/                   copies of the files in copy_files from each run folder (runs/ itself isn't in git)
 """
 import argparse
 import json
+import shutil
 from pathlib import Path
 
 import pandas as pd
@@ -65,7 +67,7 @@ def main():
 
     cfg = yaml.safe_load(args.config.read_text())
     runs_dir = repo_path(cfg["runs_dir"])
-    out_dir = repo_path(cfg.get("out_dir", "results"))
+    out_dir = repo_path(cfg.get("out_dir", "results/det"))
     runs = cfg.get("runs") or sorted(d.name for d in runs_dir.iterdir()
                                      if (d / "run_summary.json").exists() and not d.name.startswith("smoke_"))
 
@@ -93,6 +95,20 @@ def main():
     df.to_csv(out_dir / "experiments.csv", index=False)
     per_class = pd.concat(class_rows, ignore_index=True)
     per_class.to_csv(out_dir / "per_class.csv", index=False)
+
+    # --- Copies of each run's own records and plots, so they can go in git (runs/ is ignored) ---
+    copy_files = cfg.get("copy_files") or []
+    for run in df["run"]:
+        missing = []
+        for name in copy_files:
+            src = runs_dir / run / name
+            if src.exists():
+                (out_dir / run).mkdir(exist_ok=True)
+                shutil.copy2(src, out_dir / run / name)
+            else:
+                missing.append(name)
+        if missing:
+            print(f"Note: {run} has no {', '.join(missing)}; not copied")
 
     # --- Main README table: one row per run ---
     def col(name):                                       # a column, or all-missing if no run recorded it
@@ -129,7 +145,8 @@ def main():
     (out_dir / "per_class_mAP50_95.md").write_text(pivot.to_markdown(floatfmt=".3f") + "\n")
 
     print("\n" + md + "\n")
-    print(f"Wrote experiments.csv, experiments.md, per_class.csv, per_class_mAP50_95.md to {out_dir}")
+    print(f"Wrote experiments.csv, experiments.md, per_class.csv, per_class_mAP50_95.md to {out_dir}"
+          + (f", and copied {len(copy_files)} files per run to {out_dir}/<run>/" if copy_files else ""))
 
 
 if __name__ == "__main__":
