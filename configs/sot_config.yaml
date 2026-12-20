@@ -1,7 +1,7 @@
 # Settings for single-object tracking (SOT) on VisDrone2019-SOT.
 # Relative paths are resolved against the repo root.
 
-sot_root: /media/steven/LocalRepo1/VisDrone/SOT   # folder holding the unzipped VisDrone2019-SOT-* folders
+sot_root: ./data/SOT   # folder holding the unzipped VisDrone2019-SOT-* folders
 splits: [train, val, test-dev]   # any that are missing are skipped. train comes as part1/part2: both are found.
 
 # Detector, used by the EDA notebook to ask "does the YOLO model see SOT targets at all?"
@@ -9,4 +9,4 @@ weights: runs/visdrone/yolov8n_1024/weights/best.pt
 imgsz: 1024
 
 # Folders for the leakage check in the notebook (null to skip one)
-det_train_images: /media/steven/LocalRepo1/VisDrone/DET/VisDrone2019-DET-train/images
+det_train_images: ./data/DET/VisDrone2019-DET-train/images
