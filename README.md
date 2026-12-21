@@ -307,7 +307,7 @@ uv run python mot_track.py
 ### Run time
 
 `run_all.sh` takes **9 h 14 min** on the RTX 4090, and ~98% of that is training. Wall-clock time per model, from the
-run's log (Note: 3 mins unaccounted for, assuming between expt processes):
+run's log:
 
 | Model        | DET training (100 epochs) | MOT fine-tuning (30 epochs) | MOT tracking, DET model | MOT tracking, fine-tuned |
 |:-------------|--------------------------:|----------------------------:|------------------------:|-------------------------:|
@@ -320,7 +320,7 @@ run's log (Note: 3 mins unaccounted for, assuming between expt processes):
 | **Total**    |            **5 h 58 min** |               **3 h 3 min** |               **5 min** |                **5 min** |
 
 Training times include the ONNX export and the final evaluation. The other steps take a minute or less each: the data
-conversion, the benchmark, the tables, and SOT (11 videos, 7,046 frames).
+conversion, the benchmark, the tables, and SOT (11 videos, 7,046 frames). (In total, they seem to take about 3 mins.
 
 ### Quick run: one model, about 40 minutes
 
