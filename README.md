@@ -258,12 +258,34 @@ the target's size, so it is fair to tiny targets. Results are also broken down b
 
 ## Reproduce
 
-Requirements: an NVIDIA GPU with a driver that supports CUDA 13.2 (the PyTorch build in `uv.lock`),
-[uv](https://docs.astral.sh/uv/), and the VisDrone data (see [Data](#data)).
+### Setup
+
+Needs Linux with an NVIDIA GPU and a driver that supports CUDA 13.2 (the PyTorch build in `uv.lock`).
+`nvidia-smi` shows the highest CUDA version your driver supports.
+
+1. **Install [uv](https://docs.astral.sh/uv/)**, which manages Python and the packages. No system Python is needed:
+   uv downloads the right one.
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+2. **Clone the repo and create the environment.** `uv sync` makes `.venv/` with Python 3.12 and the exact package
+   versions in `uv.lock`. It downloads about 6 GB, mostly PyTorch and its CUDA libraries.
+   ```bash
+   git clone <repo URL> && cd <repo folder>
+   uv sync
+   ```
+3. **Check that PyTorch sees the GPU.** This should print `True` and the GPU's name:
+   ```bash
+   uv run python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+   ```
+4. **Download VisDrone** into `data/`, as described in [Data](#data).
+
+Commands are run with `uv run python ...`, which uses `.venv/` without activating it.
+
+### Run everything
 
 ```bash
-uv sync                       # Python environment from uv.lock
-bash run_all.sh               # everything, in order
+bash run_all.sh               # all six models, about 9 hours; or bash run_quick.sh, below
 ```
 
 `run_all.sh` runs each step in turn: the MOT scoring tests, data conversion, the six DET training runs, the
