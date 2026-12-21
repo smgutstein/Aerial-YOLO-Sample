@@ -16,7 +16,7 @@ reproduced with one command ([Reproduce](#reproduce)).
 
 <p align="center"><img src="results/mot_demo.gif" width="640" alt="YOLOv8s + ByteTrack tracking vehicles and pedestrians in a VisDrone MOT video"></p>
 <p align="center"><sub>Multi-object tracking with the best run by HOTA: YOLOv8s at 1024, fine-tuned on MOT frames, with ByteTrack.
-VisDrone2019-MOT val video <code>uav0000086_00000_v</code>, frames 315–464; the training data has no near-duplicates of it.
+VisDrone2019-MOT val video <code>uav0000086_00000_v</code>, frames 315–414 (its busiest stretch); the training data has no near-duplicates of it.
 Each colour is one track ID; grey areas are ignored regions, which are not scored.</sub></p>
 
 ## Results

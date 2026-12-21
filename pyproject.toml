@@ -1,7 +1,7 @@
 [project]
 name = "aerial-yolo"
 version = "0.1.0"
-description = "Aerial object detection with Ultralytics YOLO: VisDrone benchmark, domain shift, ONNX/TensorRT deployment"
+description = "Object detection and tracking in drone video with Ultralytics YOLO on VisDrone: detection, SOT and MOT, with ONNX export"
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.10,<3.13"
