@@ -19,6 +19,7 @@ dependencies = [
     "matplotlib>=3.10.9",
     "trackeval>=1.3.0",
     "lap>=0.5.14",
+    "imageio-ffmpeg>=0.8.2",
 ]
 
 [project.optional-dependencies]

@@ -11,6 +11,8 @@ Two measurements per run, at batch size 1 and at the image size the run was trai
                   threads capped (rough edge-device stand-in)
 2. End-to-end latency: Ultralytics predict on real val images, one at a time, split into
    preprocess / inference / postprocess (postprocess includes NMS), plus wall-clock FPS.
+   Timed after untimed passes over the same images (warmup_passes), so the first run measured pays no
+   one-off costs that later runs don't: reading the files from disk, first use of each input shape.
 
 Usage:
     python benchmark.py                                  # uses configs/benchmark.cfg
@@ -120,12 +122,19 @@ def time_onnx(onnx_path: Path, x: np.ndarray, provider: str, warmup: int, iters:
 # ---------------------------------------------------------------------------------------------
 # 2. End-to-end latency (Ultralytics predict)
 # ---------------------------------------------------------------------------------------------
-def time_end_to_end(model_path: Path, images: list[Path], imgsz: int, device) -> dict:
+def time_end_to_end(model_path: Path, images: list[Path], imgsz: int, device, warmup_passes: int = 1) -> dict:
     """Ultralytics predict, one image at a time. Returns Ultralytics' own preprocess / inference /
-    postprocess times (ms per image) and wall-clock FPS, which also includes reading the image file."""
+    postprocess times (ms per image) and wall-clock FPS, which also includes reading the image file.
+
+    Before timing: a few predictions on the first image (start-up), then warmup_passes untimed passes over all
+    the images. That puts the files in the OS file cache and runs every input shape once (Ultralytics
+    letterboxes each image to its own aspect ratio), so whichever run is measured first isn't slower for it."""
     model = YOLO(model_path, task="detect")
-    for _ in range(3):                                   # warm-up on the first image
+    for _ in range(3):                                   # start-up: model to the GPU, predictor set-up
         model.predict(str(images[0]), imgsz=imgsz, device=device, verbose=False)
+    for _ in range(warmup_passes):                       # untimed passes over the same images
+        for img in images:
+            model.predict(str(img), imgsz=imgsz, device=device, verbose=False)
     parts = {"preprocess": [], "inference": [], "postprocess": []}
     start = time.perf_counter()
     for img in images:
@@ -232,7 +241,7 @@ def main():
                 continue
             dev = "cpu" if backend.endswith("cpu") else device
             try:
-                s = time_end_to_end(path, e2e_images, imgsz, dev)
+                s = time_end_to_end(path, e2e_images, imgsz, dev, e2e.get("warmup_passes", 1))
             except Exception as e:
                 print(f"  end-to-end {backend}: FAILED ({e})")
                 continue
