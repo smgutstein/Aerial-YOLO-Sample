@@ -300,12 +300,31 @@ run's log (Note: 3 mins unaccounted for, assuming between expt processes):
 Training times include the ONNX export and the final evaluation. The other steps take a minute or less each: the data
 conversion, the benchmark, the tables, and SOT (11 videos, 7,046 frames).
 
-Quicker checks, without the full run:
+### Quick run: one model, about 40 minutes
 
-- `uv run python train.py --smoke` trains one DET model for a single epoch, to check paths, the GPU, the ONNX export
-  and the run records.
-- Once a model is trained, each tracking step runs in about a minute: `sot_track.py`, `mot_track.py` (one model on all
-  seven MOT val videos) and `render_mot.py`.
+`run_quick.sh` runs the whole pipeline with the fastest model, YOLOv8n at 640:
+
+```bash
+bash run_quick.sh
+```
+
+It runs these commands, with settings in [`configs/quick/`](configs/quick/): copies of the full configs with only the
+model and output folders changed. Results go to `results/quick/`, leaving the full results alone.
+
+```bash
+uv run python test_mot_track.py                                              # MOT scoring tests
+uv run python det_to_yolo.py && uv run python mot_to_yolo.py                 # VisDrone -> YOLO datasets
+uv run python train.py --config configs/quick/train_params.cfg               # DET training, ~22 min
+uv run python benchmark.py --config configs/quick/benchmark.cfg              # speed
+uv run python make_table.py --config configs/quick/make_table.cfg            # detection table
+uv run python sot_track.py --config configs/quick/sot_params.cfg             # single-object tracking
+uv run python mot_finetune_runs.py --config configs/quick/mot_runs.cfg       # MOT fine-tuning, ~11 min
+uv run python mot_track_runs.py --config configs/quick/mot_runs.cfg          # MOT tracking, before and after
+uv run python render_mot.py --config configs/quick/render_mot.cfg            # demo GIF
+```
+
+For a check in a few minutes, `uv run python train.py --smoke` trains one DET model for a single epoch, to test the
+paths, the GPU, the ONNX export and the run records.
 
 ## Repository layout
 
@@ -318,7 +337,8 @@ mot_track.py, mot_utils.py           multi-object tracking and scoring
 mot_finetune_runs.py, mot_track_runs.py   loops over the six DET models
 test_mot_track.py                    checks of the MOT scoring
 render_mot.py                        demo clip / GIF of saved MOT tracks
-run_all.sh                           everything, in order
+run_all.sh                           everything, in order (about 9 hours)
+run_quick.sh                         the same with one model (about 40 minutes); settings in configs/quick/
 configs/                             one .cfg per script (Ultralytics dataset files keep .yaml)
 DataExplorer_*.ipynb                 dataset exploration
 results/                             tables, summaries and plots written by the scripts

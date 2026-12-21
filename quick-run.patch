@@ -1,0 +1,464 @@
+diff --git a/.gitignore b/.gitignore
+index 5b21e9f..9a6604a 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -17,9 +17,12 @@ runs/
+ *.engine
+ *.cache
+ 
+-# Logs from run_all.sh
++# Logs from run_all.sh and run_quick.sh
+ logs/
+ 
++# Outputs of run_quick.sh (a check run; the full results are in results/)
++results/quick/
++
+ # Python
+ __pycache__/
+ *.pyc
+diff --git a/README.md b/README.md
+index 5373666..d9ce911 100644
+--- a/README.md
++++ b/README.md
+@@ -300,12 +300,31 @@ run's log:
+ Training times include the ONNX export and the final evaluation. The other steps take a minute or less each: the data
+ conversion, the benchmark, the tables, and SOT (11 videos, 7,046 frames).
+ 
+-Quicker checks, without the full run:
++### Quick run: one model, about 40 minutes
+ 
+-- `uv run python train.py --smoke` trains one DET model for a single epoch, to check paths, the GPU, the ONNX export
+-  and the run records.
+-- Once a model is trained, each tracking step runs in about a minute: `sot_track.py`, `mot_track.py` (one model on all
+-  seven MOT val videos) and `render_mot.py`.
++`run_quick.sh` runs the whole pipeline with the fastest model, YOLOv8n at 640:
++
++```bash
++bash run_quick.sh
++```
++
++It runs these commands, with settings in [`configs/quick/`](configs/quick/): copies of the full configs with only the
++model and output folders changed. Results go to `results/quick/`, leaving the full results alone.
++
++```bash
++uv run python test_mot_track.py                                              # MOT scoring tests
++uv run python det_to_yolo.py && uv run python mot_to_yolo.py                 # VisDrone -> YOLO datasets
++uv run python train.py --config configs/quick/train_params.cfg               # DET training, ~22 min
++uv run python benchmark.py --config configs/quick/benchmark.cfg              # speed
++uv run python make_table.py --config configs/quick/make_table.cfg            # detection table
++uv run python sot_track.py --config configs/quick/sot_params.cfg             # single-object tracking
++uv run python mot_finetune_runs.py --config configs/quick/mot_runs.cfg       # MOT fine-tuning, ~11 min
++uv run python mot_track_runs.py --config configs/quick/mot_runs.cfg          # MOT tracking, before and after
++uv run python render_mot.py --config configs/quick/render_mot.cfg            # demo GIF
++```
++
++For a check in a few minutes, `uv run python train.py --smoke` trains one DET model for a single epoch, to test the
++paths, the GPU, the ONNX export and the run records.
+ 
+ ## Repository layout
+ 
+@@ -318,7 +337,8 @@ mot_track.py, mot_utils.py           multi-object tracking and scoring
+ mot_finetune_runs.py, mot_track_runs.py   loops over the six DET models
+ test_mot_track.py                    checks of the MOT scoring
+ render_mot.py                        demo clip / GIF of saved MOT tracks
+-run_all.sh                           everything, in order
++run_all.sh                           everything, in order (about 9 hours)
++run_quick.sh                         the same with one model (about 40 minutes); settings in configs/quick/
+ configs/                             one .cfg per script (Ultralytics dataset files keep .yaml)
+ DataExplorer_*.ipynb                 dataset exploration
+ results/                             tables, summaries and plots written by the scripts
+diff --git a/configs/quick/benchmark.cfg b/configs/quick/benchmark.cfg
+new file mode 100644
+index 0000000..a1b39b3
+--- /dev/null
++++ b/configs/quick/benchmark.cfg
+@@ -0,0 +1,41 @@
++# QUICK RUN (run_quick.sh): one model, yolov8n at 640, end to end in about 40 minutes.
++# A copy of ../benchmark.cfg with only the lines marked QUICK changed; outputs go to runs/quick/ and results/quick/.
++
++# Configuration for benchmark.py: speed (latency / FPS) of each trained run.
++# Results are saved as benchmark.json in each run's folder (read by make_table.py).
++# Relative paths are taken relative to the repo (the folder containing benchmark.py).
++# Each run is measured at the image size it was trained at (read from its args.yaml).
++
++# --- Data and runs ----------------------------------------------------------------------------
++data: ./configs/visdrone_local.yaml     # dataset yaml: val images are used as benchmark inputs
++runs_dir: ./runs/quick/det              # QUICK
++
++runs: [yolov8n_640]                     # QUICK
++
++device: 0                               # GPU index
++
++# --- 1. Model-only latency: one preprocessed image through the network, nothing else -----------
++# Each entry is one measurement. runtime: pytorch | onnx. The GPU is the top-level `device`.
++model_only:
++  pytorch_gpu:
++    runtime: pytorch
++    warmup: 20                  # untimed runs first (GPU start-up, memory allocation)
++    iters: 200                  # timed runs
++  onnx_gpu:
++    runtime: onnx
++    provider: CUDAExecutionProvider
++    warmup: 20
++    iters: 200
++  onnx_cpu_4t:
++    runtime: onnx
++    provider: CPUExecutionProvider
++    threads: 4                  # cap CPU threads: a rough stand-in for an edge device
++    warmup: 3
++    iters: 30                   # CPU is much slower: fewer timed runs
++
++# --- 2. End-to-end latency: Ultralytics predict, incl. preprocessing and NMS / post-processing --
++end_to_end:
++  backends: [pytorch_gpu, onnx_gpu]
++  n_images: 100                         # val images, one at a time (batch size 1)
++  warmup_passes: 1                      # untimed passes over the same images first, so the first run measured
++                                        # isn't slower (cold file cache, first use of each input shape)
+diff --git a/configs/quick/make_table.cfg b/configs/quick/make_table.cfg
+new file mode 100644
+index 0000000..2eda121
+--- /dev/null
++++ b/configs/quick/make_table.cfg
+@@ -0,0 +1,21 @@
++# QUICK RUN (run_quick.sh): one model, yolov8n at 640, end to end in about 40 minutes.
++# A copy of ../make_table.cfg with only the lines marked QUICK changed; outputs go to runs/quick/ and results/quick/.
++
++# Configuration for make_table.py: which runs to put in the comparison tables.
++# make_table.py only reads saved files (run_summary.json, per_class.csv, benchmark.json);
++# it never loads or runs a model. Relative paths are taken relative to the repo.
++
++runs_dir: ./runs/quick/det              # QUICK
++
++runs: [yolov8n_640]                     # QUICK
++
++out_dir: ./results/quick/det            # QUICK
++
++# Copied from each run folder to <out_dir>/<run>/, so the per-run records and plots can go in git (runs/ is
++# ignored). Files a run doesn't have are reported and skipped; plot names can differ between Ultralytics versions.
++copy_files:
++  - run_summary.json                    # model size, accuracy, training summary, ONNX parity, environment
++  - per_class.csv                       # per-class P, R, mAP50, mAP50-95
++  - benchmark.json                      # latency / FPS
++  - args.yaml                           # every training setting Ultralytics used
++  - results.csv                         # per-epoch losses and val metrics
+diff --git a/configs/quick/mot_finetune.cfg b/configs/quick/mot_finetune.cfg
+new file mode 100644
+index 0000000..9da4905
+--- /dev/null
++++ b/configs/quick/mot_finetune.cfg
+@@ -0,0 +1,45 @@
++# QUICK RUN (run_quick.sh): one model, yolov8n at 640, end to end in about 40 minutes.
++# A copy of ../mot_finetune.cfg with only the lines marked QUICK changed; outputs go to runs/quick/ and results/quick/.
++
++# Fine-tuning a VisDrone-DET model on VisDrone2019-MOT frames, with train.py:
++#     uv run python mot_to_yolo.py                                  # first: builds the frames and the dataset yaml
++#     uv run python train.py --config configs/mot_finetune.cfg
++# Same format as train_params.cfg: every key except `model`, `export` and `evaluate` goes to model.train().
++# train.py records the run as usual (run_summary.json, per_class.csv, ONNX parity), with mAP on the MOT val frames.
++
++# --- What to train --------------------------------------------------------------------------
++model: ./runs/quick/det/yolov8n_640/weights/best.pt   # QUICK (mot_finetune_runs.py sets it)
++data: ./configs/visdrone_mot_local.yaml               # written by mot_to_yolo.py
++imgsz: 640                                            # QUICK
++epochs: 30                                            # the model already knows VisDrone: far fewer than from COCO
++
++# --- Where results go -----------------------------------------------------------------------
++project: ./runs/quick/mot        # QUICK
++name: yolov8n_640_mot           # QUICK
++exist_ok: true
++
++# --- Export after training ------------------------------------------------------------------
++export:
++  - format: onnx
++
++# --- Final evaluation (train.py) --------------------------------------------------------------
++evaluate:
++  max_det: 1000                 # some MOT frames have over 300 objects (see DataExplorer_MOT.ipynb)
++
++# --- Hardware and data loading --------------------------------------------------------------
++device: 0
++batch: 0.8
++workers: 8
++cache: false                    # MOT frames + DET images are too many for RAM at 1024
++seed: 0
++deterministic: true
++plots: true
++
++# --- Training schedule and optimizer: gentler than training from COCO weights ----------------
++patience: 0
++optimizer: SGD                  # explicit, because optimizer: auto ignores lr0
++lr0: 0.002                      # 1/5 of the default 0.01
++lrf: 0.1
++warmup_epochs: 1.0
++close_mosaic: 5
++max_det: 1000                   # for the per-epoch val mAP
+diff --git a/configs/quick/mot_params.cfg b/configs/quick/mot_params.cfg
+new file mode 100644
+index 0000000..9a46839
+--- /dev/null
++++ b/configs/quick/mot_params.cfg
+@@ -0,0 +1,38 @@
++# QUICK RUN (run_quick.sh): one model, yolov8n at 640, end to end in about 40 minutes.
++# A copy of ../mot_params.cfg with only the lines marked QUICK changed; outputs go to runs/quick/ and results/quick/.
++
++# Settings for mot_track.py: multi-object tracking on VisDrone2019-MOT with a YOLO detector,
++# scored with TrackEval (HOTA, CLEAR MOT, IDF1).
++# Run:  uv run python mot_track.py
++# For another experiment (other weights, tracker or split), copy this file, change a line, and run the copy
++# with --config. key=value overrides also work for a one-off change.
++
++# ---- data
++mot_root: ./data/MOT   # holds VisDrone2019-MOT-train, -val, -test-dev
++split: val                  # val or test-dev (test-dev for the final numbers: val picked the best epoch)
++sequences: null             # null = every video in the split; or a list, e.g. [uav0000086_00000_v]
++
++# ---- detector
++weights: ./runs/quick/det/yolov8n_640/weights/best.pt   # QUICK (mot_track_runs.py sets it per model)
++                                                       # runs/visdrone_mot/yolov8n_1024_mot/weights/best.pt
++imgsz: 640          # QUICK
++conf: 0.1           # low on purpose: ByteTrack/BoT-SORT also use low-confidence detections
++iou: 0.7            # NMS overlap threshold
++max_det: 1000       # some frames have over 300 objects
++device: 0
++half: true          # FP16 on GPU (as in sot_params.cfg)
++
++# ---- tracker
++tracker: bytetrack.yaml     # Ultralytics' built-in ByteTrack; botsort.yaml for BoT-SORT
++
++# ---- detection mAP on the same split, from the frames mot_to_yolo.py wrote (null to skip)
++det_data: ./configs/visdrone_mot_local.yaml
++det_batch: 8                # ONNX weights are always validated with batch 1 (fixed-size export)
++
++# ---- scoring
++eval_classes: [pedestrian, car, van, truck, bus]   # classes the VisDrone MOT evaluation scores
++ignore_ioa: 0.5             # predicted boxes at least this much inside an ignored region are dropped
++
++# ---- outputs
++out_dir: results/quick/mot   # QUICK
++run_name: null              # null = <detector run>_<tracker>_<split>, e.g. yolov8n_1024_bytetrack_val
+diff --git a/configs/quick/mot_runs.cfg b/configs/quick/mot_runs.cfg
+new file mode 100644
+index 0000000..838a30c
+--- /dev/null
++++ b/configs/quick/mot_runs.cfg
+@@ -0,0 +1,27 @@
++# QUICK RUN (run_quick.sh): one model, yolov8n at 640, end to end in about 40 minutes.
++# A copy of ../mot_runs.cfg with only the lines marked QUICK changed; outputs go to runs/quick/ and results/quick/.
++
++# Shared settings for the MOT experiment loops, so both run over the same DET runs:
++#   mot_track_runs.py     track with each DET run as it is and/or its fine-tuned version (mot_track.py)
++#   mot_finetune_runs.py  fine-tune each DET run on MOT frames (train.py)
++# Run:  uv run python mot_track_runs.py    /    uv run python mot_finetune_runs.py
++# Relative paths are taken relative to the repo. Each script ignores the settings it doesn't use.
++
++# DET runs (model + image size; folders in det_runs_dir). Each run's image size is read from its args.yaml.
++runs: [yolov8n_640]                          # QUICK
++
++det_runs_dir: ./runs/quick/det               # QUICK
++
++# mot_track_runs.py
++track: [det, finetuned]                      # which models to track: det = as trained on DET (baseline),
++                                             # finetuned = the <run><name_suffix> runs from mot_finetune_runs.py
++skip_tracked: true                           # skip runs whose results already come from the same model and settings
++track_config: ./configs/quick/mot_params.cfg       # QUICK
++
++# mot_finetune_runs.py
++finetune_config: ./configs/quick/mot_finetune.cfg  # QUICK
++name_suffix: _mot                            # yolov8n_640 -> runs/visdrone_mot/yolov8n_640_mot
++# A fine-tuned run that already exists: finished with the same settings -> skipped (resume after an interruption).
++# Settings differ (e.g. epochs) or never finished -> archive: move it to <project>_archive/<name>_<date-time>/
++# and train again; stop: train nothing and list the runs to move or delete.
++if_changed: archive
+diff --git a/configs/quick/render_mot.cfg b/configs/quick/render_mot.cfg
+new file mode 100644
+index 0000000..ef4d8b5
+--- /dev/null
++++ b/configs/quick/render_mot.cfg
+@@ -0,0 +1,31 @@
++# QUICK RUN (run_quick.sh): one model, yolov8n at 640, end to end in about 40 minutes.
++# A copy of ../render_mot.cfg with only the lines marked QUICK changed; outputs go to runs/quick/ and results/quick/.
++
++# Settings for render_mot.py: a demo clip of saved MOT tracks (MP4, plus a GIF for the README).
++# Run:  uv run python render_mot.py
++# Relative paths are taken relative to the repo. Nothing is re-tracked: the clip shows the scored tracks.
++
++# The tracking run to show (a folder mot_track.py wrote, with predictions/ and config_used.cfg).
++# null = the best run in the experiments table, so the demo follows the results after a rerun.
++results: null               # or a folder, e.g. ./results/mot/yolov8s_1024_mot_bytetrack_val
++experiments: ./results/quick/mot/experiments.csv   # QUICK
++rank_by: HOTA               # measure that picks the best run (higher is better): HOTA, IDF1, MOTA, ...
++rank_split: val             # only rank runs on this split; null = any split
++video: null                 # null = the first video of that run; per_video.csv in the run folder lists them all
++start_frame: 1              # first frame to show
++n_frames: 100               # how many frames (VisDrone MOT is ~30 FPS: 150 = 5 s); null = the whole video
++
++# What to draw
++classes: [pedestrian, car, van, truck, bus]   # the classes MOT is scored on; null = all ten
++trail: 20                   # recent centres drawn behind each track (0 = no trail)
++show_class: false           # true: "12 car" instead of "12" (busy on crowded frames)
++shade_ignored: true         # grey wash over the ignored regions, where tracks aren't scored
++caption: null               # null = "<run>  |  <video>"; frame number and track count are always added
++
++# Outputs (git ignores *.mp4; the GIF goes in the README)
++out_mp4: ./results/quick/mot_demo.mp4   # QUICK
++width: 1280                 # MP4 width in px (height keeps the aspect ratio); null = the frames' own size
++fps: 30
++out_gif: ./results/quick/mot_demo.gif   # QUICK
++gif_width: 720
++gif_fps: 10                 # every third frame of a 30 FPS video; keep the GIF under ~10 MB
+diff --git a/configs/quick/sot_params.cfg b/configs/quick/sot_params.cfg
+new file mode 100644
+index 0000000..b04cc92
+--- /dev/null
++++ b/configs/quick/sot_params.cfg
+@@ -0,0 +1,31 @@
++# QUICK RUN (run_quick.sh): one model, yolov8n at 640, end to end in about 40 minutes.
++# A copy of ../sot_params.cfg with only the lines marked QUICK changed; outputs go to runs/quick/ and results/quick/.
++
++# Settings for sot_track.py: single-object tracking on VisDrone2019-SOT with your fine-tuned YOLO.
++# Run:  uv run python sot_track.py                  (uses this file)
++#       uv run python sot_track.py --config configs/other.cfg
++# For another experiment, copy this file (e.g. sot_params_botsort.cfg), change a line, and run that copy.
++# Relative paths are taken relative to the repo.
++
++# ---- data
++data_dir: ./data/SOT/VisDrone2019-SOT-val   # one SOT split: sequences/, annotations/, attributes/
++videos: null                                # null = every video in data_dir; or a list, e.g. [uav0000024_00000_s]
++
++# ---- detector (your fine-tuned VisDrone model)
++weights: ./runs/quick/det/yolov8n_640/weights/best.pt   # QUICK
++imgsz: 640         # QUICK
++conf: 0.1          # low on purpose: ByteTrack/BoT-SORT also use low-confidence detections
++iou: 0.7           # NMS overlap threshold
++device: 0          # GPU 0; "cpu" for CPU
++quantize: 16       # precision: 16 = FP16 on GPU (faster), 32 = full precision
++
++# ---- tracker
++tracker: bytetrack.yaml     # Ultralytics' built-in ByteTrack; botsort.yaml for BoT-SORT
++reacquire_dist: 3.0         # if the target's track ID is lost, take the nearest same-class track
++                            # within this many target sizes of its last position
++
++# ---- where results go
++project: ./results/quick/sot   # QUICK
++name: null                  # null -> <detector run>_<tracker>_<split>, e.g. yolov8n_1024_bytetrack_val
++save_video: []     # QUICK: no video
++video_fps: 30
+diff --git a/configs/quick/train_params.cfg b/configs/quick/train_params.cfg
+new file mode 100644
+index 0000000..9e612fc
+--- /dev/null
++++ b/configs/quick/train_params.cfg
+@@ -0,0 +1,72 @@
++# QUICK RUN (run_quick.sh): one model, yolov8n at 640, end to end in about 40 minutes.
++# A copy of ../train_params.cfg with only the lines marked QUICK changed; outputs go to runs/quick/ and results/quick/.
++
++# Training configuration for train.py (Ultralytics YOLO on VisDrone).
++#
++# Every key except `model`, `export` and `evaluate` is passed straight to model.train();
++# Ultralytics rejects unknown keys.
++# Override any value for a single run on the command line:
++#     python train.py imgsz=1024 model=yolo26n.pt
++#
++# Settings that are commented out keep Ultralytics' default 
++# The full list, with descriptions, is in ultralytics/cfg/default.yaml; the settings a run actually
++# used, defaults included, are saved in runs/visdrone/<name>/args.yaml.
++
++# --- What to train --------------------------------------------------------------------------
++model: yolov8n.pt                       # QUICK: smallest model
++data: ./configs/visdrone_local.yaml     # dataset yaml (relative paths are taken relative to the repo)
++imgsz: 640                              # QUICK: smaller images
++epochs: 100
++
++# --- Where results go -----------------------------------------------------------------------
++project: ./runs/quick/det               # QUICK
++name: null                      # null -> <model>_<imgsz>, e.g. yolo26n_1024
++exist_ok: true                  # reuse the folder if the run name already exists
++
++# --- Export after training (omit this section to skip exporting) ----------------------------
++export:
++  - format: onnx                # saved as weights/best.onnx; one entry per format
++
++# --- Final evaluation of best.pt (saved as run_summary.json and per_class.csv in the run folder) ---
++# The same settings are used for every run, so their records can be compared directly.
++evaluate:
++  batch: 16                     # validation batch size
++  max_det: 1000                 # max detections per image (VisDrone val has up to 317 objects per image)
++  onnx_parity: true             # also validate best.onnx and record the difference from best.pt
++
++# --- Hardware and data loading --------------------------------------------------------------
++device: 0                       # GPU index
++batch: 0.8                      # <1: fraction of GPU memory (auto batch size); >=1: fixed batch size
++workers: 8                      # data-loading processes
++cache: ram                      # ram | disk | false  (ram: ~6 GB at 640, ~15 GB at 1024)
++seed: 0
++deterministic: true
++plots: true
++
++# --- Training schedule and optimizer --------------------------------------------------------
++patience: 0                     # early stopping off: every run completes all epochs, for fair comparisons
++# optimizer: auto               # auto | SGD | AdamW | ...  (auto picks per model and run length)
++# lr0: 0.01                     # initial learning rate (ignored when optimizer is auto)
++# lrf: 0.01                     # final LR = lr0 * lrf
++# momentum: 0.937
++# weight_decay: 0.0005
++# warmup_epochs: 3.0
++# cos_lr: false                 # cosine LR schedule instead of linear
++# amp: true                     # mixed precision
++
++# --- Augmentation (affects object sizes, which matter a lot for VisDrone) ---------------------
++# mosaic: 1.0                   # probability of combining 4 images into one
++# close_mosaic: 10              # turn mosaic off for the last N epochs
++# scale: 0.5                    # random rescale range (+/- 50%)
++# translate: 0.1
++# fliplr: 0.5                   # horizontal flip probability
++# flipud: 0.0                   # vertical flip (plausible for top-down drone views)
++# degrees: 0.0                  # rotation
++# mixup: 0.0
++# hsv_h: 0.015
++# hsv_s: 0.7
++# hsv_v: 0.4
++# rect: false                   # non-square batches (less padding for 16:9 images); disables mosaic
++
++# --- Validation during training ---------------------------------------------------------------
++# max_det: 300                  # cap for the per-epoch val mAP; final numbers come from evaluate.py
+diff --git a/run_quick.sh b/run_quick.sh
+new file mode 100644
+index 0000000..92d752e
+--- /dev/null
++++ b/run_quick.sh
+@@ -0,0 +1,35 @@
++#!/usr/bin/env bash
++# The whole pipeline with one model, YOLOv8n at 640, in about 40 minutes on an RTX 4090
++# (run_all.sh does all six models and takes about 9 hours).
++# Settings: configs/quick/*.cfg, copies of the full configs with only the model and output folders changed.
++# Outputs go to runs/quick/ and results/quick/, so the full results in results/ are left alone.
++#
++# Usage (from the repo folder; needs the VisDrone data in data/DET, data/MOT, data/SOT):
++#     bash run_quick.sh
++# Stops at the first command that fails. Everything printed also goes to logs/run_quick_<date-time>.log.
++
++set -euo pipefail
++cd "$(dirname "$0")"
++mkdir -p logs
++log="logs/run_quick_$(date '+%Y%m%d-%H%M%S').log"
++exec > >(tee -a "$log") 2>&1
++
++step() { echo; echo "########## $*  ($(date '+%H:%M'))"; }
++start=$SECONDS
++
++step "1. MOT scoring tests";             uv run python test_mot_track.py
++step "2. VisDrone -> YOLO datasets";      uv run python det_to_yolo.py
++                                          uv run python mot_to_yolo.py
++step "3. Train YOLOv8n at 640 on DET (~22 min, with ONNX export and evaluation)"
++                                          uv run python train.py --config configs/quick/train_params.cfg
++step "4. Speed benchmark";               uv run python benchmark.py --config configs/quick/benchmark.cfg
++step "5. Detection table";               uv run python make_table.py --config configs/quick/make_table.cfg
++step "6. Single-object tracking";        uv run python sot_track.py --config configs/quick/sot_params.cfg
++step "7. Fine-tune on MOT frames (~11 min)"
++                                          uv run python mot_finetune_runs.py --config configs/quick/mot_runs.cfg
++step "8. Multi-object tracking, before and after fine-tuning"
++                                          uv run python mot_track_runs.py --config configs/quick/mot_runs.cfg
++step "9. Demo GIF of the better of the two"
++                                          uv run python render_mot.py --config configs/quick/render_mot.cfg
++
++echo; echo "Done in $(( (SECONDS - start) / 60 )) min. Results: results/quick/  Log: $log"

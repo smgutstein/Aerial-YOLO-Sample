@@ -17,8 +17,11 @@ runs/
 *.engine
 *.cache
 
-# Logs from run_all.sh
+# Logs from run_all.sh and run_quick.sh
 logs/
+
+# Outputs of run_quick.sh (a check run; the full results are in results/)
+results/quick/
 
 # Python
 __pycache__/
